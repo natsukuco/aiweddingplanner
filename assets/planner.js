@@ -437,7 +437,7 @@
      ========================================================================== */
   let backTo = null;
   let tidy = null;
-  function sheet(body, after) { const t = tidy; tidy = after || null; if (t) t(); backTo = document.activeElement; over.innerHTML = `<div class="veil"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${body}</div></div>`; document.body.style.overflow = 'hidden'; $('.sheet').focus(); }
+  function sheet(body, after) { const t = tidy; tidy = after || null; if (t) t(); backTo = document.activeElement; over.innerHTML = `<div class="veil"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${body}</div></div>`; document.body.style.overflow = 'hidden'; const box = $('.sheet'), h = $('h2', box); if (h) { h.id = 'sheet-h'; box.setAttribute('aria-labelledby', 'sheet-h'); } else box.setAttribute('aria-label', 'More pages'); box.focus(); }
   function closeSheet() { if (!$('.veil')) return; const t = tidy; tidy = null; if (t) t(); over.replaceChildren(); document.body.style.overflow = ''; if (backTo && backTo.isConnected) backTo.focus({ preventScroll: true }); }
   let toastT;
   function toast(text, act, fn) {

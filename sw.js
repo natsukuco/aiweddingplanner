@@ -1,62 +1,24 @@
-/* Natsuku Wedding Planner — service worker
-   Strategy:
-   - Precache the app shell on install.
-   - Navigations: network-first (so a new deploy is picked up), fall back to the
-     cached shell when offline.
-   - Everything else (fonts, icons, etc.): stale-while-revalidate.
-   Bump CACHE when the shell list changes to retire old caches. */
-const CACHE = 'natsuku-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest'];
+/* Offline support.
+   Pages, styles and code: try the network first, so an update shows up straight
+   away, and fall back to the saved copy when there's no signal.
+   Fonts and icons: saved copy first, because they never change.
+   Change the number in CACHE whenever a file is added to SHELL.              */
+const CACHE = 'natsuku-v2';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/planner.css', 'assets/guide.js', 'assets/cloth.js', 'assets/qr.js',
+  'assets/store.js', 'assets/pages.js', 'assets/planner.js', 'assets/fonts/bodoni-moda-latin-standard-normal.woff2',
+  'assets/fonts/figtree-latin-wght-normal.woff2', 'assets/fonts/jp-kai-300.woff2', 'assets/fonts/jp-ku-300.woff2', 'icons/icon-192.png'];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => c.addAll(SHELL))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
-  );
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => { })))).then(() => self.skipWaiting()));
 });
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-
-  // App page loads: network-first so users get the latest deploy, cache fallback offline.
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
-    );
-    return;
-  }
-
-  // Static assets & fonts: serve cached immediately, refresh in the background.
-  e.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          // Cache successful same-origin responses and opaque cross-origin font responses.
-          if (res && (res.ok || res.type === 'opaque')) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
-  );
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;
+  const keep = res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r.mode === 'navigate' ? u.pathname : r, copy)).catch(() => { }); } return res; };
+  const saved = () => caches.match(r.mode === 'navigate' ? u.pathname : r, { ignoreSearch: true });
+  if (/\.(woff2|png|jpg)$/.test(u.pathname)) { e.respondWith(saved().then(c => c || fetch(r).then(keep))); return; }
+  e.respondWith(fetch(r).then(keep).catch(() => saved().then(c => c || (r.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });

@@ -147,7 +147,21 @@
     return PAGES.includes(r) ? r : 'journey';
   }
   let shown = null, spot = 0;
-  const canInstall = () => online && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+
+  /* Will this browser remember the plan? Safari clears what a page has saved after about
+     a week without a visit, unless the page was opened from the home screen, and the
+     browsers inside Instagram and friends can lose it too. So we ask for a second copy. */
+  const UA = navigator.userAgent, ios = /iP(hone|ad|od)/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = (/Instagram/.test(UA) && 'Instagram') || (/FBA[NV]|FB_IAB/.test(UA) && 'Facebook') || (/Barcelona/.test(UA) && 'Threads') || (/musical_ly|TikTok|Bytedance/i.test(UA) && 'TikTok') || (/\bLine\//.test(UA) && 'LINE') || '';
+  const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const canInstall = () => online && !inApp && !standalone();
+  const forgets = () => !online || standalone() ? '' : inApp ? 'app' : ios ? 'ios' : /Safari\//.test(UA) && !/Chrom|Android|Edg/.test(UA) ? 'mac' : '';
+  const peek = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const poke = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+  const due = () => { const k = Number(peek('natsuku_kept')) || 0; return !!forgets() && S.plan.setup && Date.now() - k > 14 * 864e5 && (S.plan.saved || 0) > k; };
+  const kept = () => { poke('natsuku_kept', Date.now()); const n = $('.safe', main); if (n) n.remove(); };
+  const persist = () => { if (online && S.plan.setup && !/Firefox/.test(UA) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); };
+  const env = () => ({ online, ios, app: inApp, device: /iPhone|iPod/.test(UA) ? 'iPhone' : 'iPad', canInstall: canInstall(), forgets: forgets(), due: due(), atHome: ios && standalone() });
 
   /* the names in the top bar, or their initials when there isn’t room */
   const barName = () => `<span class="full">${esc(V.names()) || 'Our wedding'}</span><span class="mono" aria-hidden="true">${esc([S.plan.a, S.plan.b].map(t => [...t.trim()][0]).filter(Boolean).join(' & ')) || 'Us'}</span>`;
@@ -170,7 +184,7 @@
     opt = opt || {};
     const r = route(), key = document.activeElement && document.activeElement !== document.body ? mark(document.activeElement) : null, y = scrollY;
     frame(r);
-    main.innerHTML = r === 'landing' ? V.landing() : r === 'start' ? V.setup() : r === 'copy' ? V.copy({ canInstall: canInstall(), online }) : V[r]();
+    main.innerHTML = (r === 'start' ? V.setup : V[r])(env());
     shown = r;
     mountAll(opt.first);
     if (r === 'copy') qr();
@@ -288,7 +302,7 @@
       S.plan.setup = true; S.isNew = false; ui.cps = null; ui.step = 0;
       snapshot(); P.cps().forEach(c => { if (P.stat(c).reached) S.plan.reached[c.id] = P.iso(P.today()); }); store();
       spot = 0; history.replaceState(null, '', location.pathname + location.search + '#/');
-      show(() => { draw({ first: true }); scrollTo(0, 0); });
+      show(() => { draw({ first: true }); scrollTo(0, 0); }); persist();
     },
     part(el) { const k = el.dataset.id; S.plan.parts[k] = !S.plan.parts[k]; el.setAttribute('aria-checked', S.plan.parts[k]); if (shown === 'nikah') { changed(); return keep(); } changed({ typing: true }); if (shown === 'details' || shown === 'start') store(); },
     must(el) { const k = el.dataset.id; if (S.plan.pri[k] === 'must') delete S.plan.pri[k]; else S.plan.pri[k] = 'must'; el.setAttribute('aria-pressed', S.plan.pri[k] === 'must'); changed(); },
@@ -338,15 +352,26 @@
     /* their copy */
     async sendLink() {
       const url = await shareURL();
-      if (navigator.share) { try { await navigator.share({ title: 'Our wedding plan', text: (V.names() || 'Our') + (V.names() ? '’s' : '') + ' wedding plan', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-      copy(url, url.length > 6000 ? 'Copied. It’s a long link, so if a chat app cuts it, send the file instead.' : 'Link copied. Paste it to your partner.');
+      if (navigator.share) { try { await navigator.share({ title: 'Our wedding plan', text: (V.names() || 'Our') + (V.names() ? '’s' : '') + ' wedding plan', url }); kept(); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      await copy(url, url.length > 6000 ? 'Copied. It’s a long link, so if a chat app cuts it, send the file instead.' : 'Link copied. Paste it into your chat together.'); kept();
     },
     copyBlank() { copy(homeURL(), 'Link copied.'); },
     async download(el) {
-      try { save(new Blob([await standalone()], { type: 'text/html' }), fileName('wedding-plan', 'html')); toast('Downloaded. Keep it somewhere safe.'); }
+      try { save(new Blob([await wholeFile()], { type: 'text/html' }), fileName('wedding-plan', 'html')); kept(); toast('Downloaded. Keep it somewhere safe.'); }
       catch (e) { console.error(e); toast('Couldn’t build the file. Check your connection and try again.'); }
     },
-    openFile() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.html,.htm,.json,text/html,application/json'; i.onchange = async () => { const f = i.files[0]; if (!f) return; const p = P.fromFile(await f.text()); if (!p) { toast('That file doesn’t have a plan in it. Look for one ending in wedding-plan.html.'); return; } offer(p, 'saved copy'); }; i.click(); },
+    openCopy() {
+      sheet(`<h2>Open a saved copy</h2><p>Paste the link you sent yourselves, or choose the file you downloaded.</p><label class="field" style="margin-top:18px"><span>Your link</span><input type="text" id="pasted" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://"><small id="pasted-say" role="status"></small></label><div class="acts"><button class="btn" data-do="openLink">Open the link</button><button class="btn quiet" data-do="pickFile">Choose a file</button></div>`);
+    },
+    async openLink() {
+      const m = $('#pasted').value.match(/plan=([^\s&]+)/), say = t => { $('#pasted-say').textContent = t; $('#pasted').focus(); };
+      if (!m) return say('That doesn’t look like a plan link. It has #plan= in the middle.');
+      let p = null; try { p = await P.decode(m[1]); } catch (e) { }
+      if (!p) return say('Part of that link is missing. Copy the whole message and paste it again.');
+      closeSheet(); offer(p, 'link');
+    },
+    pickFile() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.html,.htm,.json,text/html,application/json'; i.onchange = async () => { const f = i.files[0]; if (!f) return; const p = P.fromFile(await f.text()); if (!p) { toast('That file doesn’t have a plan in it. Look for one ending in wedding-plan.html.'); return; } closeSheet(); offer(p, 'saved copy'); }; i.click(); },
+    installed() { closeSheet(); if (S.plan.setup) kept(); },
     printAll() { print('all'); }, printDay() { print('day'); },
     async shareDay() { const text = V.dayText(); if (navigator.share) { try { await navigator.share({ title: 'The day', text }); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(text, 'Day plan copied. Paste it into any chat.'); },
     calendar() { const c = ics(); if (!c) { toast('Set your wedding date first.'); return; } save(new Blob([c], { type: 'text/calendar' }), fileName('wedding-dates', 'ics')); toast('Open the file to add the dates.'); },
@@ -411,8 +436,9 @@
      Overlays
      ========================================================================== */
   let backTo = null;
-  function sheet(body) { backTo = document.activeElement; over.innerHTML = `<div class="veil"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${body}</div></div>`; document.body.style.overflow = 'hidden'; $('.sheet').focus(); }
-  function closeSheet() { if (!$('.veil')) return; over.replaceChildren(); document.body.style.overflow = ''; if (backTo && backTo.isConnected) backTo.focus({ preventScroll: true }); }
+  let tidy = null;
+  function sheet(body, after) { const t = tidy; tidy = after || null; if (t) t(); backTo = document.activeElement; over.innerHTML = `<div class="veil"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${body}</div></div>`; document.body.style.overflow = 'hidden'; $('.sheet').focus(); }
+  function closeSheet() { if (!$('.veil')) return; const t = tidy; tidy = null; if (t) t(); over.replaceChildren(); document.body.style.overflow = ''; if (backTo && backTo.isConnected) backTo.focus({ preventScroll: true }); }
   let toastT;
   function toast(text, act, fn) {
     const old = $('.toast'); if (old) old.remove(); clearTimeout(toastT);
@@ -449,7 +475,7 @@
   }
 
   /* everything in one file: page, styles, fonts, code and the plan */
-  async function standalone() {
+  async function wholeFile() {
     const data = JSON.stringify(Object.assign({}, S.plan, { saved: Date.now() })).replace(/</g, '\\u003c');
     const swap = (h, re, v) => h.replace(re, () => v);
     const paper = `<main id="main" tabindex="-1"><div class="wrap plain">${V.paper('all')}</div></main>`;
@@ -482,9 +508,10 @@
     $('#use').onclick = use;
   }
   async function openShared() {
-    const code = location.hash.slice(6); history.replaceState(null, '', location.pathname + location.search);
+    const code = location.hash.slice(6), sig = String(C.hash(code)); history.replaceState(null, '', location.pathname + location.search);
+    if (standalone() && peek('natsuku_opened') === sig) { if (shown === null) draw({ first: true }); return; }
     if (shown === null) draw();
-    try { const p = await P.decode(code); if (!p) throw 0; offer(p, 'link'); }
+    try { const p = await P.decode(code); if (!p) throw 0; if (standalone()) poke('natsuku_opened', sig); offer(p, 'link'); }
     catch (e) { sheet('<h2>This link is incomplete</h2><p>Some chat apps cut long links short. Ask them to send it again, or to send the file from “Your copy” instead.</p><div class="acts"><button class="btn" data-do="close">OK</button></div>'); }
   }
 
@@ -539,17 +566,22 @@
   /* home screen */
   let prompt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
-  function install() {
+  async function install() {
     if (prompt) { prompt.prompt(); prompt = null; return; }
-    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    sheet(`<h2>Add to your home screen</h2><p>${ios ? 'In Safari, tap the Share button, then “Add to Home Screen”, then “Add”.' : 'Open your browser’s menu, then choose “Install app” or “Add to Home screen”.'}</p><p>If you open a plan there for the first time, use “Open a saved copy” to bring this one across.</p><div class="acts"><button class="btn" data-do="close">Got it</button></div>`);
+    if (!ios) { sheet('<h2>Add to your home screen</h2><p>Open your browser’s menu, then choose “Install app” or “Add to Home screen”.</p><div class="acts"><button class="btn" data-do="close">Got it</button></div>'); return; }
+    /* An iPhone gives a home screen app its own empty storage. With no manifest it opens
+       the address it was added from, so for as long as this sheet is up, that's the plan. */
+    const tag = $('link[rel=manifest]'), was = location.hash, code = S.plan.setup ? await P.encode(S.plan) : '';
+    if (code) { if (tag) tag.remove(); history.replaceState(null, '', location.pathname + location.search + '#plan=' + code); }
+    sheet(`<h2>Add to your home screen</h2><p>Leave this open, then:</p><ol class="how"><li>Tap your browser’s Share button. On newer iPhones it’s behind the three dots.</li><li>Choose “Add to Home Screen”.</li><li>Tap “Add”.</li></ol><p>${code ? 'Your plan goes with it. From then on, open it from there, because changes you make here won’t follow.' : 'Start your plan from there, so it’s all in one place.'}</p><div class="acts"><button class="btn" data-do="installed">Done</button><button class="link" data-do="close">Not now</button></div>`,
+      () => { if (!code) return; if (tag) document.head.append(tag); history.replaceState(null, '', location.pathname + location.search + (was || '#/')); });
   }
 
   /* ==========================================================================
      Go
      ========================================================================== */
   const fonts = Promise.race([Promise.all([document.fonts.load("500 40px 'Bodoni Moda'"), document.fonts.load("400 40px 'Bodoni Moda'")]).catch(() => { }), wait(1500)]);
-  P.load(); snapshot();
+  P.load(); snapshot(); persist();
   P.cps().forEach(c => { if (P.stat(c).reached && !S.plan.reached[c.id]) S.plan.reached[c.id] = P.iso(P.today()); });
   measure();
   addEventListener('hashchange', navigate);

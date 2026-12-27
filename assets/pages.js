@@ -289,23 +289,31 @@
       <form class="add-own" data-submit="addOwn" data-cp="${c.id}"><input type="text" aria-label="Add something of your own" placeholder="Add something of your own" maxlength="160"><button class="btn small quiet">Add</button></form>
       ${live('skipped|' + c.id, 'p', 'skipped')}<p class="cp-motif">${esc(c.name)} means ${esc(c.means)}. The band above is ${esc(c.motifName)}, ${esc(c.motifMeans)}.</p>`;
 
-  function journey() {
+  /* where the browser is likely to forget, ask for a second copy in good time */
+  function safe(o) {
+    const b = (act, text, quiet) => `<button class="btn small${quiet ? ' quiet' : ''}" data-do="${act}">${text}</button>`;
+    const say = o.forgets === 'app' ? `You’re in ${o.app}’s browser, and it may not keep your plan. Send yourselves the link, then open it in ${o.ios ? 'Safari' : 'Chrome'}.`
+      : o.forgets === 'ios' ? `Your ${o.device} may clear this page’s saved data if you don’t open it for about a week. Put the planner on your home screen and your plan goes with it, or send yourselves the link.`
+      : 'Safari clears a page’s saved data if you don’t open it for about a week. Send yourselves the link, or download a copy.';
+    return `<section class="wrap safe"><div class="offer"><div><h2>Keep your plan safe</h2><p>${say}</p></div><div class="acts">${o.forgets === 'ios' ? b('install', 'Add to home screen') + b('sendLink', 'Send the link', 1) : b('sendLink', 'Send the link') + (o.forgets === 'mac' ? b('download', 'Download our copy', 1) : '')}</div></div></section>`;
+  }
+  function journey(o) {
     if (!ui.cps) { const c = P.current(); ui.cps = new Set(c ? [c.id] : []); }
     return `<section class="hero"><div class="kain" data-kain role="img" aria-label="Your songket, with ${names() ? esc(names()) : 'kita berdua'} woven across the middle"></div>
-      <div class="wrap hero-text"><div class="hero-grid"><div>${live('h1', 'h1')}${live('when', 'p', 'hero-when')}</div>${live('next', 'section', 'next')}</div></div></section>
+      <div class="wrap hero-text"><div class="hero-grid"><div>${live('h1', 'h1')}${live('when', 'p', 'hero-when')}</div>${live('next', 'section', 'next')}</div></div></section>${o.due ? safe(o) : ''}
       <section class="journey" aria-label="Your checkpoints">${P.cps().map(checkpoint).join('')}</section>${foot()}`;
   }
 
   /* ==========================================================================
      First visit
      ========================================================================== */
-  function landing() {
+  function landing(o) {
     const n = G.checkpoints.length;
     return `<section class="hero"><div class="kain" data-kain="demo" role="img" aria-label="A finished songket with the words kita berdua woven across the middle"></div>
       <div class="wrap land-text"><h1>Plan your wedding one thread at a time.</h1>
       <div class="land-say"><p>${word(n)[0].toUpperCase() + word(n).slice(1)} checkpoints take you from the first family talk to the last thank-you. Each one you reach weaves another band of a songket with your names in it.</p>
-      <div class="acts"><button class="btn" data-do="start">Start our plan</button><button class="link" data-do="openFile">Open a saved copy</button></div>
-      <p class="hint">Free, with no sign-up. Your plan stays on this device until you share it.</p></div></div></section>
+      <div class="acts"><button class="btn" data-do="start">Start our plan</button><button class="link" data-do="openCopy">Open a saved copy</button></div>
+      ${o.app ? `<p class="notice">You’re in ${o.app}’s browser, and it may not keep your plan. Open this page in ${o.ios ? 'Safari' : 'Chrome'} before you start. <button class="link" data-do="copyBlank">Copy the link</button></p>` : o.atHome ? '<p class="notice">Already have a plan? Tap “Open a saved copy” and paste its link here.</p>' : ''}<p class="hint">Free, with no sign-up. Your plan stays on this device until you share it.</p></div></div></section>
       <section class="seven"><ol>${G.checkpoints.map((c, i) => `<li><div class="band" data-band="${c.id}" data-full aria-hidden="true"></div><div class="wrap row"><h2><span class="cp-no">${i + 1}</span>${esc(c.name)}</h2><p>${esc(c.goal)}</p></div></li>`).join('')}</ol></section>
       <section class="wrap kit"><h2 class="big">Everything else has a place, too.</h2>
       <dl>${[['Money', 'What’s planned, agreed and paid, and what’s still owed.'], ['Guests', 'One line per household, with who’s replied.'], ['The day', 'Hour by hour, ready to send to everyone working it.'], ['Vendors', 'Names, prices and the questions to ask before you pay.'], ['Outfits and helpers', 'Every look, and who’s doing what.'], ['Nikah', 'Your exact ROMM dates and documents.']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
@@ -491,15 +499,17 @@
   /* ---------- your copy ---------- */
   function copyPage(o) {
     const row = (h, p, acts) => `<section class="offer"><div><h2>${h}</h2><p>${p}</p></div><div class="acts">${acts}</div></section>`;
-    return page('Your copy', 'This plan belongs to the two of you. It’s saved on this device and nowhere else, so keep a second copy.', `
+    const home = o.canInstall ? row('Keep it on your home screen', o.ios ? 'Your plan goes with it. It opens like an app, works without a signal, and Safari won’t clear it.' : 'It opens like an app and works without a signal.', `<button class="btn small${o.ios ? '' : ' quiet'}" data-do="install">Add to home screen</button>`) : '';
+    return page('Your copy', `This plan belongs to the two of you. It’s saved in this browser and nowhere else, so keep a second copy.${o.forgets === 'ios' || o.forgets === 'mac' ? ' Safari clears it if you don’t open the planner for about a week.' : o.forgets === 'app' ? ` You’re in ${o.app}’s browser, which may not keep it.` : ''}`, `
       <p class="verdict">${T.savedlong()}</p><div style="height:22px"></div>
+      ${o.ios ? home : ''}
       ${row('Send it to your partner', 'A link with the whole plan inside. It’s a snapshot, so send a fresh one after big changes.', '<button class="btn small" data-do="sendLink">Send the link</button>')}
       ${row('Keep a file', 'The planner and your plan together in one file. It opens on any computer, even offline, and you can bring it back here on any phone.', '<button class="btn small" data-do="download">Download our copy</button>')}
-      ${row('Open a saved copy', 'Moving to a new phone, or got a file from your partner?', '<button class="btn small quiet" data-do="openFile">Choose the file</button>')}
+      ${row('Open a saved copy', 'Moving to a new phone, or got a link or file from your partner?', '<button class="btn small quiet" data-do="openCopy">Open a copy</button>')}
       ${row('Put it on paper', 'The full plan, or just the day for your helpers and vendors.', '<button class="btn small quiet" data-do="printAll">Print the plan</button><button class="btn small quiet" data-do="printDay">Print the day</button>')}
       ${row('Put the dates in your calendar', 'Your checkpoints, ROMM dates and payments, as reminders on your phone.', '<button class="btn small quiet" data-do="calendar">Add to calendar</button>')}
       ${row('Save a picture of your cloth', 'Sized for Stories, with your names in it.', '<button class="btn small quiet" data-do="picture">Save picture</button>')}
-      ${o.canInstall ? row('Keep it on your home screen', 'It opens like an app and works without a signal.', '<button class="btn small quiet" data-do="install">Add to home screen</button>') : ''}
+      ${o.ios ? '' : home}
       ${o.online ? `<section class="offer"><div><h2>Pass it on</h2><p>Friends getting married? They scan this and start with a blank cloth of their own. Nothing of yours goes with it.</p><div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="link" data-do="copyBlank">Copy the link</button></div></div><canvas class="qr" id="qr" aria-label="QR code for a blank planner"></canvas></section>` : ''}
       ${B.repo ? row('Make your own version', 'Comfortable with GitHub? Copy the whole planner, then change any word, price or checkpoint.', `<a class="btn small quiet" href="${esc(B.repo)}" target="_blank" rel="noopener">Open it on GitHub</a>`) : ''}
       ${row('Start again', 'Clears this plan from this device. Download a copy first if you might want it back.', '<button class="link warn" data-do="wipe">Clear and start again</button>')}`);

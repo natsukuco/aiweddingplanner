@@ -361,6 +361,12 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .offer h2{font:400 27px/1.15 var(--display)}
 .offer p{color:var(--soft);margin-top:6px;max-width:34em;text-wrap:pretty}
 .offer .acts{margin-top:0}
+.safe .offer{border-block:1px solid var(--line-2);margin-top:34px}
+.notice{margin-top:18px;font-size:16.5px;line-height:1.5;color:var(--gold-hi);max-width:33em}
+.notice .link{color:inherit}
+.how{margin:14px 0;padding-left:1.4em;list-style:decimal;color:var(--text)}
+.how li{padding:5px 0 5px 4px}
+.how li::marker{color:var(--gold)}
 .qr{width:168px;height:168px;image-rendering:pixelated}
 
 /* ---------- footer ---------- */
@@ -450,13 +456,18 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
   /* on a phone the thing to do comes before the thing to read */
   .land-text{padding-top:28px}
   .land-say{display:flex;flex-direction:column}
-  .land-say .acts{order:-1;margin-top:22px}
+  .land-say .acts,.land-say .notice{order:-1}
+  .land-say .acts{margin-top:22px}
   .land-say>p:first-child{margin-top:26px}
   .hero-text{padding-top:20px}
   .hero-grid{gap:16px}
   .next{padding-top:18px}
   .hero-grid>div{display:contents}
   .hero-when{order:3;margin-top:8px;padding-top:18px;border-top:1px solid var(--line-2)}}
+
+/* Bodoni's thinnest strokes disappear on ordinary screens, so big type uses a sturdier cut */
+.hero h1,.next-title,.cp-name,.land-text h1,.seven h2,.big,.setup-q h1,.page-head h1,.block>h2,.group-h,.owe,.tally dd,.keys dd,.moment time,.offer h2,.sheet h2,.won-text h2{font-variation-settings:'opsz' 18}
+@media (min-width:980px){.hero h1,.cp-name,.land-text h1,.page-head h1,.won-text h2{font-variation-settings:'opsz' 30}}
 
 /* ---------- page changes ---------- */
 ::view-transition-old(root){animation:fade-out .16s both}

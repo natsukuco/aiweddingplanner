@@ -34,6 +34,8 @@ There's no account. A plan is saved in the browser it was made in and is never s
 
 The link is a snapshot, so send a fresh one after big changes.
 
+**On an iPhone,** Safari clears what a website has saved if you don't open it for about a week. The planner reminds you to add it to your home screen, which takes your plan along and isn't cleared, or to send yourselves the link.
+
 ## Make your own version
 
 You need a free GitHub account. Nothing to install.

@@ -3,8 +3,8 @@ Fonts in this folder
 figtree-latin-wght-normal.woff2
 Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
 
-bodoni-moda-latin-standard-normal.woff2
-Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
+cormorant-garamond-latin-wght-normal.woff2, cormorant-garamond-latin-wght-italic.woff2
+Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
 
 jp-kai-300.woff2, jp-ku-300.woff2 (one character each, from Noto Serif JP)
 Copyright 2017-2024 Adobe (http://www.adobe.com/)

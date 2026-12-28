@@ -1,6 +1,6 @@
 /* ==========================================================================
    The plan itself: what's saved, how dates and money are worked out, and how
-   plans from the first planner are carried over. No page code in here.
+   plans from earlier versions are carried over. No page code in here.
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -40,22 +40,23 @@
   const clock = t => { if (!isTime(t)) return 'No time'; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + pad(m) : ''} ${h < 12 ? 'am' : 'pm'}`; };
 
   /* ---------- a new plan ---------- */
+  const blankLine = o => Object.assign({ id: uid(), item: '', group: 'Everything else', vendor: '', plan: 0, agreed: 0, paid: 0, due: '', status: '', who: '', phone: '', handle: '', notes: '' }, o);
   function fresh() {
     return {
-      v: 2, id: uid(), made: iso(today()), saved: 0, setup: false,
-      a: '', b: '', date: '', nikah: '', venue: '', budget: 0, heads: 0,
+      v: 3, id: uid(), made: iso(today()), saved: 0, setup: false,
+      a: '', b: '', date: '', cday: '', venue: '', budget: 0, heads: 0,
       parts: Object.fromEntries(G.parts.map(p => [p.id, true])),
-      pri: {}, tasks: {}, own: [], reached: {},
-      lines: G.lines.map(l => ({ id: l.id, item: l.item, group: l.group, vendor: l.vendor || '', plan: 0, agreed: 0, paid: 0, due: '', status: '', who: '', phone: '', handle: '', notes: '' })),
+      cers: [], pri: {}, tasks: {}, own: [], reached: {},
+      lines: G.lines.map(l => blankLine({ id: l.id, item: l.item, group: l.group, vendor: l.vendor || '' })),
       income: G.income.map(i => ({ id: i.id, name: i.name, amount: 0, guess: !!i.guess })),
       guests: [],
       day: G.day.map((d, i) => ({ id: 'd' + i, t: d.t, dur: d.dur, what: d.what, part: d.part, who: d.who, needs: d.needs || '' })),
       outfits: G.outfits.map((o, i) => ({ id: 'o' + i, who: o.who, look: o.look, how: '', source: '', notes: o.notes })),
-      two: { moh: '', mohPhone: '', best: '', bestPhone: '' },
+      two: { one: '', onePhone: '', two: '', twoPhone: '' },
       helpers: [],
       jobs: G.jobs.map((j, i) => ({ id: 'j' + i, job: j, who: '' })),
-      nik: { kadi: '', kadiPhone: '', wali: '', w1: '', w2: '', mas: '', applied: '', met: '', declared: '', docs: {} },
-      notes: { us: '', all: '' }, trip: '', address: ''
+      reg: { kind: '', lead: '', leadPhone: '', wali: '', w1: '', w2: '', mas: '', applied: '', met: '', declared: '', docs: {} },
+      notes: { us: '', all: '', fam: '' }, trip: '', address: ''
     };
   }
 
@@ -71,8 +72,9 @@
     const p = fresh();
     if (!d || typeof d !== 'object') return p;
     p.id = key(d.id) || p.id; p.made = day(d.made) || p.made; p.saved = isFinite(+d.saved) ? +d.saved : 0; p.setup = !!d.setup;
-    p.a = str(d.a, 60); p.b = str(d.b, 60); p.date = day(d.date); p.nikah = day(d.nikah); p.venue = str(d.venue, 120);
+    p.a = str(d.a, 60); p.b = str(d.b, 60); p.date = day(d.date); p.cday = day(d.cday); p.venue = str(d.venue, 120);
     p.budget = pos(d.budget); p.heads = Math.round(pos(d.heads));
+    p.cers = list(d.cers, c => ({ id: key(c.id) || uid(), name: str(c.name, 80), lead: str(c.lead, 120), phone: str(c.phone, 40), needs: str(c.needs, 2000) }), 12);
     G.parts.forEach(x => { if (d.parts && typeof d.parts[x.id] === 'boolean') p.parts[x.id] = d.parts[x.id]; });
     Object.entries(d.pri || {}).slice(0, 200).forEach(([k, v]) => { if (key(k) && ['must', 'keep', 'nice', 'skip'].includes(v)) p.pri[key(k)] = v; });
     Object.entries(d.tasks || {}).slice(0, 400).forEach(([k, v]) => {
@@ -94,17 +96,66 @@
       rsvp: one(g.rsvp, ['yes', 'no', 'wait'], 'wait'), group: str(g.group, 60), phone: str(g.phone, 40), notes: str(g.notes, 400)
     }), 3000);
     const parts = Object.keys(G.dayParts);
-    if (Array.isArray(d.day)) p.day = list(d.day, x => ({ id: key(x.id) || uid(), t: isTime(x.t) ? x.t : '', dur: Math.min(1440, Math.round(pos(x.dur))), what: str(x.what, 200), part: one(x.part, parts, parts[0]), who: str(x.who, 200), needs: G.parts.some(y => y.id === str(x.needs).replace('!', '')) ? x.needs : '' }), 120);
+    if (Array.isArray(d.day)) p.day = list(d.day, x => ({ id: key(x.id) || uid(), t: isTime(x.t) ? x.t : '', dur: Math.min(1440, Math.round(pos(x.dur))), what: str(x.what, 200), part: one(x.part, parts, parts[0]), who: str(x.who, 200), needs: G.parts.some(y => y.id === str(x.needs).replace('!', '')) || str(x.needs) === 'cers' ? x.needs : '' }), 120);
     if (Array.isArray(d.outfits)) p.outfits = list(d.outfits, o => ({ id: key(o.id) || uid(), who: one(o.who, ['a', 'b'], 'a'), look: str(o.look, 120), how: str(o.how, 60), source: str(o.source, 160), notes: str(o.notes, 400) }), 60);
     Object.keys(p.two).forEach(k => { p.two[k] = str((d.two || {})[k], 80); });
     p.helpers = list(d.helpers, h => ({ id: key(h.id) || uid(), name: str(h.name, 80), role: str(h.role, 60), phone: str(h.phone, 40) }), 80);
     if (Array.isArray(d.jobs)) p.jobs = list(d.jobs, j => ({ id: key(j.id) || uid(), job: str(j.job, 240), who: str(j.who, 120) }), 80);
-    const n = d.nik || {};
-    ['kadi', 'kadiPhone', 'wali', 'w1', 'w2', 'mas'].forEach(k => { p.nik[k] = str(n[k], 120); });
-    ['applied', 'met', 'declared'].forEach(k => { p.nik[k] = day(n[k]); });
-    G.nikah.docs.forEach(x => { if (n.docs && n.docs[x.id]) p.nik.docs[x.id] = true; });
-    p.notes.us = str((d.notes || {}).us, 20000); p.notes.all = str((d.notes || {}).all, 20000);
+    const n = d.reg || {};
+    p.reg.kind = one(n.kind, ['', 'rom', 'romm', 'done'], '');
+    ['lead', 'leadPhone', 'wali', 'w1', 'w2', 'mas'].forEach(k => { p.reg[k] = str(n[k], 120); });
+    ['applied', 'met', 'declared'].forEach(k => { p.reg[k] = day(n[k]); });
+    Object.keys(n.docs || {}).slice(0, 20).forEach(k => { if (key(k) && n.docs[k]) p.reg.docs[key(k)] = true; });
+    p.notes.us = str((d.notes || {}).us, 20000); p.notes.all = str((d.notes || {}).all, 20000); p.notes.fam = str((d.notes || {}).fam, 20000);
     p.trip = str(d.trip, 160); p.address = str(d.address, 400);
+    return p;
+  }
+
+  /* ---------- plans from the second version ----------
+     It was written for Malay weddings, so what it knew by name (kompang,
+     hantaran, henna) comes across as the couple's own lines and to-dos.     */
+  const V2_CP = { bincang: 'agree', tempah: 'book', hias: 'style', daftar: 'register', jemput: 'invite', atur: 'arrange', raikan: 'celebrate' };
+  const V2_LINE = { bridal: 'attire', mua: 'beauty', kadi: 'ceremony' };
+  const V2_NAMED = { groom: ['Groom’s outfits', 'Outfits and rings', 'Groom’s tailor'], mua2: ['Groom’s make-up', 'Outfits and rings', 'Groom’s make-up artist'], henna: ['Henna', 'Outfits and rings', 'Henna artist'], kompang: ['Kompang', 'Photo, film and sound', 'Kompang'], trays: ['Hantaran trays', 'Ceremony', ''] };
+  const V2_TASK = { hantaran: 'families', outfits: 'looks', bridal: 'attire', trays: 'needs', mua: 'beauty' };
+  const V2_OWN = { hantaran: ['agree', 'Have the hantaran talk with both families'], kompang: ['book', 'Book the kompang'], henna: ['style', 'Book the henna artist'], trays: ['style', 'Prepare the hantaran trays'] };
+  function fromV2(d) {
+    const o = Object.assign({}, d, { v: 3, cday: d.nikah }), parts = d.parts || {}, nik = d.nik || {}, used = l => l && (l.plan || l.agreed || l.paid || l.who || l.phone || l.notes || l.status === 'booked');
+    const has = k => parts[k] !== false;
+    if (has('nikah')) {
+      o.cers = [{ id: 'c-nikah', name: 'Nikah', lead: nik.kadi || '', phone: nik.kadiPhone || '', needs: '' }];
+      o.reg = Object.assign({}, nik, { kind: 'romm', lead: nik.kadi || '', leadPhone: nik.kadiPhone || '' });
+    }
+    const seeds = fresh().lines, rows = (Array.isArray(d.lines) ? d.lines : []).map(l => typeof l === 'string' ? { id: l } : l).filter(l => l && typeof l === 'object');
+    o.lines = seeds.map(b => { const l = rows.find(r => (V2_LINE[r.id] || r.id) === b.id); return l ? Object.assign({}, l, { id: b.id, item: b.item, group: b.group, vendor: b.vendor }) : b; });
+    rows.forEach(l => {
+      if (seeds.some(b => b.id === (V2_LINE[l.id] || l.id))) return;
+      const n = V2_NAMED[l.id];
+      if (!n) { if (l.item || l.vendor || used(l)) o.lines.push(blankLine(l)); }
+      else if (used(l) || (has('kompang') && l.id === 'kompang' && d.carried)) o.lines.push(blankLine(Object.assign({}, l, { item: n[0], group: n[1], vendor: n[2] })));
+    });
+    o.pri = {}; Object.entries(d.pri || {}).forEach(([k, v]) => { o.pri[V2_LINE[k] || k] = v; });
+    const inc = fresh().income, was = Array.isArray(d.income) ? d.income : [];
+    o.income = inc.map(b => { const x = was.find(r => r && r.id === { gifts: 'salam' }[b.id] || r && r.id === b.id); return x ? Object.assign({}, b, { amount: x.amount || 0 }) : b; });
+    const han = was.find(r => r && r.id === 'hantaran'); if (han && han.amount) o.income.push({ id: 'hantaran', name: 'Hantaran', amount: han.amount, guess: false });
+    was.forEach(r => { if (r && r.id && !['family', 'salam', 'hantaran'].includes(r.id)) o.income.push(r); });
+    o.tasks = {}; Object.entries(d.tasks || {}).forEach(([k, v]) => { o.tasks[V2_TASK[k] || k] = v; });
+    o.own = (Array.isArray(d.own) ? d.own : []).map(x => Object.assign({}, x, { cp: V2_CP[x && x.cp] || 'agree' }));
+    Object.entries(V2_OWN).forEach(([k, [cp, title]]) => {
+      const t = (d.tasks || {})[k] || {}, l = rows.find(r => r.id === k) || {}, done = !!t.done || l.status === 'booked';
+      if (!d.carried || !has(k) || t.skip) return;
+      o.own.push({ id: 'v2-' + k, cp, title }); if (done) o.tasks['v2-' + k] = { done: true };
+    });
+    o.reached = {}; Object.entries(d.reached || {}).forEach(([k, v]) => { if (V2_CP[k]) o.reached[V2_CP[k]] = v; });
+    const PART = { prep: 'ready', nikah: 'ceremony', sanding: 'party', last: 'after' };
+    const rowsD = Array.isArray(d.day) ? d.day : [], theirs = rowsD.some(r => r && typeof r === 'object' && (!/^d\d+$/.test(r.id) || r.edited));
+    if (theirs) o.day = rowsD.filter(r => r && typeof r === 'object' && r.what && !(r.needs && parts[String(r.needs).replace('!', '')] === (String(r.needs)[0] === '!'))).map(r => Object.assign({}, r, { part: PART[r.part] || 'party', needs: '' }));
+    else delete o.day;
+    if (Array.isArray(d.outfits)) o.outfits = d.outfits.filter(x => x && typeof x === 'object');
+    if (!o.outfits || !o.outfits.length) delete o.outfits;
+    const two = d.two || {}; o.two = { one: two.moh, onePhone: two.mohPhone, two: two.best, twoPhone: two.bestPhone };
+    if (Array.isArray(d.jobs)) { o.jobs = d.jobs.filter(x => x && typeof x === 'object' && x.job); if (!o.jobs.length) delete o.jobs; }
+    const p = clean(o); if (!theirs) syncCers(p, true);
     return p;
   }
 
@@ -140,8 +191,9 @@
     return n && +n[1] < 24 ? pad(+n[1]) + ':' + n[2] : '';
   }
   function fromOld(d) {
-    const p = fresh(), S = d.state || {}, checks = d.checkStates || {};
-    const L = id => p.lines.find(l => l.id === id);
+    const p = { v: 2, id: uid(), made: iso(today()), saved: 0, carried: true, nikah: '', parts: {}, pri: {}, tasks: {}, own: [], reached: {}, income: [], jobs: [], helpers: [], nik: { docs: {} }, notes: { us: '', all: '' },
+      lines: ['venue', 'catering', 'photo', 'video', 'emcee', 'kompang', 'bridal', 'groom', 'mua', 'mua2', 'henna', 'kadi', 'rings', 'trays', 'decor', 'invites', 'gifts', 'cake', 'transport', 'honeymoon', 'buffer'].map(id => blankLine({ id })) };
+    const S = d.state || {}, checks = d.checkStates || {}, L = id => p.lines.find(l => l.id === id);
     p.setup = true;
     p.a = str(d.p1, 60); p.b = str(d.p2, 60); p.date = day(d.wDate); p.venue = str(d.wVenue, 120);
     p.budget = pos(d.totalBudget); p.heads = Math.round(pos(d.guestCount));
@@ -150,14 +202,14 @@
     // money
     (S.budgetRows || []).forEach(r => {
       let l = L(OLD_LINES[r.item]);
-      if (!l) { if (!r.item && !r.alloc && !r.actual) return; l = { id: uid(), item: str(r.item, 120) || 'Something else', group: str(r.cat, 80).replace(/^[^\w]+/, '') || 'Everything else', vendor: '', plan: 0, agreed: 0, paid: 0, due: '', status: '', who: '', phone: '', handle: '', notes: '' }; p.lines.push(l); }
+      if (!l) { if (!r.item && !r.alloc && !r.actual) return; l = blankLine({ item: str(r.item, 120) || 'Something else', group: str(r.cat, 80).replace(/^[^\w]+/, '') || 'Everything else' }); p.lines.push(l); }
       l.plan = pos(r.alloc); l.paid = pos(r.actual); if (r.status === 'confirmed') l.status = 'booked';
     });
     // vendors
     (S.vendors || []).forEach(v => {
       let l = L(OLD_VENDORS[v.name]);
       const used = v.company || v.contact || v.email || v.price || v.booked === 'confirmed';
-      if (!l) { if (!used && (!v.name || v.name === 'New Vendor')) return; l = { id: uid(), item: str(v.name, 120), group: 'Everything else', vendor: str(v.name, 120), plan: 0, agreed: 0, paid: 0, due: '', status: '', who: '', phone: '', handle: '', notes: '' }; p.lines.push(l); }
+      if (!l) { if (!used && (!v.name || v.name === 'New Vendor')) return; l = blankLine({ item: str(v.name, 120), vendor: str(v.name, 120) }); p.lines.push(l); }
       l.who = str(v.company, 120); l.phone = str(v.contact, 40); l.handle = str(v.email, 120); l.agreed = pos(v.price); l.status = v.booked === 'confirmed' ? 'booked' : l.status;
       if (v.notes && !/^(Request full portfolio|Confirm fittings dates|Brief on full itinerary)/.test(v.notes)) l.notes = str(v.notes, 2000);
     });
@@ -167,9 +219,9 @@
     // the day: keep theirs only if they changed it
     const it = S.itinRows || [];
     const same = it.length === 19 && OLD_DAY_WHAT.every((w, i) => (it[i].event || '').startsWith(w)) && it[0].time === '2:30 PM' && it[18].time === '10:30 PM';
-    if (it.length && !same) p.day = it.map((r, i) => ({ id: 'm' + i, t: oldTime(r.time), dur: pos(r.dur), what: str(r.event, 200).replace(/B&G/g, 'the two of you'), part: { prep: 'prep', p1: 'nikah', p2: 'sanding', p3: 'last' }[r.part] || 'prep', who: str(r.vendor, 200), needs: '' }));
+    p.day = same || !it.length ? [] : it.map((r, i) => ({ id: 'm' + i, t: oldTime(r.time), dur: pos(r.dur), what: str(r.event, 200).replace(/B&G/g, 'the two of you'), part: { prep: 'prep', p1: 'nikah', p2: 'sanding', p3: 'last' }[r.part] || 'prep', who: str(r.vendor, 200), needs: '' }));
     // outfits
-    if ((S.outfitRows || []).length) p.outfits = S.outfitRows.map((o, i) => ({ id: 'x' + i, who: o.person === 'Groom' ? 'b' : 'a', look: str(o.look, 120), how: '', source: str(o.source, 160), notes: str(o.notes, 400) }));
+    p.outfits = []; if ((S.outfitRows || []).length) p.outfits = S.outfitRows.map((o, i) => ({ id: 'x' + i, who: o.person === 'Groom' ? 'b' : 'a', look: str(o.look, 120), how: '', source: str(o.source, 160), notes: str(o.notes, 400) }));
     // people
     p.two = { moh: str(d.moh, 80), mohPhone: str(d.mohContact, 80), best: str(d.bestman, 80), bestPhone: str(d.bestmanContact, 80) };
     (S.partyMembers || []).forEach(m => {
@@ -186,17 +238,18 @@
     p.trip = str(d.honeymoon, 160); if (pos(d.honeymoonBudget)) L('honeymoon').plan = pos(d.honeymoonBudget);
     p.address = str(d.newAddress, 400);
     // ticks
-    const lineOf = {}; G.checkpoints.forEach(c => c.tasks.forEach(t => { if (t.vendor) lineOf[t.id] = t.vendor; }));
+    const lineOf = Object.fromEntries(['venue', 'catering', 'photo', 'video', 'bridal', 'emcee', 'kompang', 'mua', 'cake', 'henna', 'decor'].map(k => [k, k]));
     Object.entries(OLD_TASKS).forEach(([k, ids]) => { if (checks['chk-' + k]) ids.forEach(id => { if (lineOf[id]) L(lineOf[id]).status = 'booked'; else p.tasks[id] = { done: true }; }); });
     if (checks['chk-1-5'] && checks['chk-1-6']) p.tasks.two = { done: true };
     (S.customTasks || []).forEach(t => { if (!t.name) return; const id = uid(); p.own.push({ id, cp: OLD_CUSTOM[t.gi] || 'bincang', title: str(t.name, 160) }); if (t.done) p.tasks[id] = { done: true }; });
-    return clean(p);
+    return fromV2(p);
   }
 
   /* any shape of saved plan, old or new */
   function read(obj) {
     if (!obj || typeof obj !== 'object') return null;
-    if (obj.v === 2) return clean(obj);
+    if (obj.v === 3) return clean(obj);
+    if (obj.v === 2) return fromV2(obj);
     if (obj.state || obj.checkStates || 'wDate' in obj) return fromOld(obj);
     return null;
   }
@@ -233,7 +286,12 @@
   const set = (path, v) => { const [o, k] = walk(path); if (o) o[k] = v; };
 
   /* ---------- checkpoints and tasks ---------- */
-  const on = needs => !needs || (needs[0] === '!' ? !S.plan.parts[needs.slice(1)] : !!S.plan.parts[needs]);
+  const HAS = { cers: p => p.cers.length > 0, reg: p => p.reg.kind !== 'done', rom: p => p.reg.kind === 'rom', romm: p => p.reg.kind === 'romm' };
+  const has = k => HAS[k] ? HAS[k](S.plan) : !!S.plan.parts[k];
+  const on = needs => !needs || (needs[0] === '!' ? !has(needs.slice(1)) : has(needs));
+  /* a tip can differ by registry */
+  const said = x => typeof x === 'object' && x ? x[S.plan.reg.kind] || x[''] || '' : x || '';
+  const registry = () => G.registries[S.plan.reg.kind] || null;
   const cps = () => G.checkpoints.filter(c => on(c.needs));
   const line = id => S.plan.lines.find(l => l.id === id);
   const seedOf = id => G.lines.find(l => l.id === id) || {};
@@ -248,12 +306,14 @@
     must: () => musts().length >= 3,
     count: p => p.heads > 0,
     budget: p => p.budget > 0,
-    hantaran: p => (p.income.find(i => i.id === 'hantaran') || {}).amount > 0,
+    families: p => !!p.notes.fam.trim(),
+    cers: p => p.cers.length > 0, lead: p => p.cers.length > 0 && p.cers.every(c => c.lead.trim()), needs: p => p.cers.length > 0 && p.cers.every(c => c.needs.trim()),
     split: p => linesOn().filter(l => l.plan > 0 || l.agreed > 0).length >= 5,
-    people: p => !!(p.nik.kadi && p.nik.w1 && p.nik.w2 && p.nik.mas),
-    docs: p => G.nikah.docs.every(d => p.nik.docs[d.id]),
-    apply: p => !!p.nik.applied, meet: p => !!p.nik.met, declare: p => !!p.nik.declared,
-    two: p => !!(p.two.moh && p.two.best)
+    registry: p => !!p.reg.kind,
+    people: p => { const r = p.reg; return !!(r.lead && r.w1 && r.w2 && (r.kind !== 'romm' || r.mas)); },
+    docs: p => { const r = G.registries[p.reg.kind]; return !!r && r.docs.every(d => p.reg.docs[d.id]); },
+    apply: p => !!p.reg.applied, meet: p => !!p.reg.met, declare: p => !!p.reg.declared,
+    two: p => !!(p.two.one && p.two.two)
   };
   const isSkip = t => !!(S.plan.tasks[t.id] || {}).skip;
   function isDone(t) {
@@ -275,7 +335,7 @@
     return { total: live.length, done, p: live.length ? done / live.length : 1, reached: all.length > 0 && done === live.length };
   }
   function overall() { let d = 0, t = 0; cps().forEach(c => { const s = stat(c); d += s.done; t += s.total; }); return t ? d / t : 0; }
-  /* usually page order; on a tight timeline ROMM's notice period jumps the queue */
+  /* usually page order; on a tight timeline the registry's notice period jumps the queue */
   function byAim() {
     const L = cps(); if (!weddingDay()) return L;
     return L.map((c, i) => [aim(c), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
@@ -286,33 +346,35 @@
      A year or more: the usual timings. Less than that: everything is squeezed
      into the time left, with floors so nothing lands impossibly late.        */
   const weddingDay = () => parse(S.plan.date);
-  const nikahDay = () => parse(S.plan.nikah) || weddingDay();
+  const ceremonyDay = () => parse(S.plan.cday) || weddingDay();
   const daysLeft = () => { const d = weddingDay(); return d ? gap(today(), d) : null; };
   function aim(c) {
     const D = weddingDay(); if (!D) return null;
     if (c.aim <= 0) return plus(D, -c.aim);
     const made = parse(S.plan.made) || today(), T = Math.max(1, gap(made, D)), f = Math.min(1, T / 365);
     let off = c.aim * f, base = D;
-    if (c.id === 'daftar') { base = nikahDay(); off = Math.min(140, Math.max(28, off)); }
-    if (c.id === 'jemput') off = Math.max(10, off);
-    if (c.id === 'atur') off = Math.max(2, Math.min(4, off));
+    if (c.id === 'register') { base = ceremonyDay(); off = Math.min(140, Math.max(28, off)); }
+    if (c.id === 'invite') off = Math.max(10, off);
+    if (c.id === 'arrange') off = Math.max(2, Math.min(4, off));
     let d = plus(base, -Math.round(off));
-    const cap = { bincang: 45, tempah: 150 }[c.id];
+    const cap = { agree: 45, book: 150 }[c.id];
     if (cap && gap(made, d) > cap) d = plus(made, cap);
     return d < made ? made : d;
   }
-  /* ROMM: apply no later than 21 clear days before, no earlier than 150 days.
-     One day of safety is kept at both ends.                                  */
-  function romm() {
-    const N = nikahDay();
-    if (!N || !S.plan.parts.nikah) return null;
-    return { nikah: N, open: plus(N, -(G.nikah.validDays - 1)), close: plus(N, -(G.nikah.noticeDays + 1)) };
+  /* When a couple can apply. Both registries want 21 clear days before the
+     ceremony. ROM takes applications from 6 months ahead, and a ROMM one lapses
+     after 150 days. One day of safety is kept on the ROMM side.             */
+  function monthsBack(d, n) { const x = new Date(d.getFullYear(), d.getMonth() - n, 1), last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); return new Date(x.getFullYear(), x.getMonth(), Math.min(d.getDate(), last)); }
+  function applyWindow() {
+    const N = ceremonyDay(), r = registry();
+    if (!N || S.plan.reg.kind === 'done') return null;
+    return { day: N, open: !r ? null : r.months ? monthsBack(N, r.months) : plus(N, -(r.days - 1)), close: plus(N, -22), reg: r };
   }
 
   function upNext(n) {
     const out = [], left = daysLeft();
     for (const c of byAim()) {
-      if (c.id === 'raikan' && !(left !== null && left <= 0)) continue;
+      if (c.id === 'celebrate' && !(left !== null && left <= 0)) continue;
       for (const t of tasksOf(c)) if (!isSkip(t) && !isDone(t)) { out.push({ c, t }); if (out.length >= n) return out; }
     }
     return out;
@@ -358,18 +420,32 @@
   }
 
   /* ---------- the day ---------- */
-  const twoDays = () => !!(S.plan.nikah && S.plan.date && S.plan.nikah !== S.plan.date && S.plan.parts.nikah);
+  const twoDays = () => !!(S.plan.cday && S.plan.date && S.plan.cday !== S.plan.date);
   function moments(which) {
     let r = S.plan.day.filter(d => on(d.needs));
-    if (twoDays() && which) r = r.filter(d => (d.part === 'nikah') === (which === 'nikah'));
+    if (twoDays() && which) r = r.filter(d => (d.part === 'ceremony') === (which === 'ceremony'));
     return r.sort((a, b) => mins(a.t) - mins(b.t));
   }
+  /* every ceremony has its own moment in the day, kept in step by name */
+  function syncCers(p, make) {
+    p = p || S.plan; const rid = c => 'c-' + c.id.replace(/^c-/, '');
+    p.cers.forEach((c, i) => {
+      const row = p.day.find(d => d.id === rid(c));
+      if (row) { if (c._was !== undefined && row.what === c._was) row.what = c.name; if (c._led !== undefined && row.who === c._led) row.who = c.lead; }
+      else if (make === true || make === c.id) p.day.push({ id: rid(c), t: toTime(i < 2 ? 660 + i * 60 : 720 + (i - 1) * 30), dur: p.cers.length > 2 && i ? 30 : 60, what: c.name, part: 'ceremony', who: c.lead, needs: '' });
+      delete c._was; delete c._led;
+    });
+    p.day = p.day.filter(d => !/^c-/.test(d.id) || p.cers.some(c => rid(c) === d.id));
+    return p;
+  }
+  function addCer(name) { const c = { id: uid(), name: name.trim().slice(0, 80), lead: '', phone: '', needs: '' }; S.plan.cers.push(c); syncCers(null, c.id); return c; }
+  function dropCer(id) { S.plan.cers = S.plan.cers.filter(c => c.id !== id); syncCers(); }
 
   /* ---------- links: only what differs from a blank plan travels ---------- */
   const LISTS = ['lines', 'income', 'day', 'outfits', 'jobs'];
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function slim(p) {
-    const base = fresh(), o = { v: 2, id: p.id, made: p.made, saved: p.saved, setup: true };
+    const base = fresh(), o = { v: 3, id: p.id, made: p.made, saved: p.saved, setup: true };
     Object.keys(base).forEach(k => {
       if (k in o || eq(p[k], base[k])) return;
       if (!LISTS.includes(k)) { o[k] = p[k]; return; }
@@ -392,17 +468,17 @@
     const json = JSON.stringify(slim(p));
     if (typeof CompressionStream !== 'undefined') {
       const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-      return '2g' + b64(new Uint8Array(buf));
+      return '3g' + b64(new Uint8Array(buf));
     }
-    return '2j' + b64(new TextEncoder().encode(json));
+    return '3j' + b64(new TextEncoder().encode(json));
   }
   async function decode(code) {
-    const v2 = code[0] === '2'; if (v2) code = code.slice(1);
+    const v = /^[23]/.test(code) ? code[0] : ''; if (v) code = code.slice(1);
     const u = un64(code.slice(1)); let json;
     if (code[0] === 'g') json = new TextDecoder().decode(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     else json = new TextDecoder().decode(u);
     const o = JSON.parse(json);
-    return read(v2 ? fat(o) : o);
+    return read(v === '3' ? fat(o) : o);
   }
 
   /* a downloaded copy, from this planner or the first one */
@@ -416,10 +492,10 @@
   }
 
   root.Plan = {
-    S, FILE, uid, num, cash, count, parse, iso, now, today, gap, plus, longDate, shortDate, span, away, isTime, mins, toTime, clock,
+    S, FILE, blankLine, uid, num, cash, count, parse, iso, now, today, gap, plus, longDate, shortDate, span, away, isTime, mins, toTime, clock,
     fresh, clean, read, load, save, replace, wipe, get, set,
     on, cps, line, seedOf, linesOn, vendorsOn, tasksOf, findTask, musts, isSkip, isDone, setDone, setSkip, stat, overall, current,
-    weddingDay, nikahDay, daysLeft, aim, romm, upNext, price, money, suggestSplit, payments, heads, guestLine, twoDays, moments,
+    weddingDay, ceremonyDay, daysLeft, aim, applyWindow, registry, said, has, upNext, price, money, suggestSplit, payments, heads, guestLine, twoDays, moments, syncCers, addCer, dropCer,
     encode, decode, fromFile
   };
 })(window);

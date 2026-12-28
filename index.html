@@ -3,42 +3,43 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Natsuku Wedding Planner</title>
-<meta name="description" content="A free wedding guide for Malay couples in Singapore. Seven checkpoints, each with a goal, from the first family talk to the last thank-you.">
-<meta name="theme-color" content="#1c2923">
-<meta name="color-scheme" content="dark">
+<title>natsuku wedding guide</title>
+<meta name="description" content="A free guide for couples marrying in Singapore, whatever kind of wedding you’re having. Seven checkpoints, from the first conversation to the last thank-you.">
+<meta name="theme-color" content="#3f4f46">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Our wedding">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Plan your wedding one thread at a time">
-<meta property="og:description" content="A free wedding guide by Natsuku. Seven checkpoints, and a songket that weaves itself as you go.">
+<meta property="og:title" content="Plan the day you’ll fondly remember">
+<meta property="og:description" content="A free wedding guide by natsuku, for every kind of wedding. Seven checkpoints, and a photograph that develops with each one.">
 <meta property="og:image" content="https://natsukuco.github.io/aiweddingplanner/assets/share.jpg">
 <meta property="og:url" content="https://natsukuco.github.io/aiweddingplanner/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="assets/fonts/bodoni-moda-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/cormorant-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/cormorant-garamond-latin-wght-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/planner.css">
+<script>try { if (localStorage.getItem('natsuku_plan_v2')) document.documentElement.className = 'back'; } catch (e) { }</script>
 </head>
-<body>
+<body class="boot">
 <a class="skip" href="#main">Skip to your plan</a>
 <header class="bar" id="bar"></header>
 <main id="main" tabindex="-1">
-  <div class="wrap plain">
-    <h1>Plan your wedding one thread at a time.</h1>
-    <p>Seven checkpoints take you from the first family talk to the last thank-you.</p>
-    <noscript><p>The planner needs JavaScript to run. Please switch it on in your browser settings, then reload this page.</p></noscript>
-  </div>
+  <section class="opener"><div class="wrap opener-in">
+    <p class="label">A free wedding guide</p>
+    <h1>Plan the day you’ll <em>fondly remember.</em></h1>
+    <p class="opener-sub">Seven checkpoints, from the first conversation to the last thank-you.</p>
+    <div class="acts"><noscript><p class="notice">The guide needs JavaScript to run. Please switch it on in your browser settings, then reload this page.</p></noscript></div>
+  </div></section>
 </main>
 <nav class="dock" id="dock" aria-label="Your plan"></nav>
 <div id="over"></div>
 <div id="print" aria-hidden="true"></div>
 <div class="vh" id="say" role="status" aria-live="polite"></div>
 <script src="assets/guide.js"></script>
-<script src="assets/cloth.js"></script>
 <script src="assets/qr.js"></script>
 <script src="assets/store.js"></script>
 <script src="assets/pages.js"></script>

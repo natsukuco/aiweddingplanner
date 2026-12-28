@@ -81,7 +81,8 @@
   const find = k => k[0] === 'id' ? document.getElementById(k[1]) : k[0] === 'b' ? $(`[data-b="${k[1]}"]`) : $$(`[data-do="${k[1]}"]`).find(e => (e.dataset.id || '') === k[2]);
   const keep = () => draw({ keep: true });
 
-  function show(fn) { if (document.startViewTransition && !calm.matches && document.visibilityState === 'visible') { const t = document.startViewTransition(fn); t.ready.catch(() => { }); t.finished.catch(() => { }); show.now = t.finished; return t.updateCallbackDone.catch(() => { }); } fn(); show.now = Promise.resolve(); return Promise.resolve(); }
+  /* cross-fade between pages. If the phone is too busy to start one, just change the page. */
+  function show(fn) { if (document.startViewTransition && !calm.matches && document.visibilityState === 'visible') { let ran = false; const t = document.startViewTransition(() => { ran = true; fn(); }); setTimeout(() => { if (!ran) t.skipTransition(); }, 220); t.ready.catch(() => { }); t.finished.catch(() => { }); show.now = t.finished; return t.updateCallbackDone.catch(() => { }); } fn(); show.now = Promise.resolve(); return Promise.resolve(); }
   function navigate() {
     if (/^#plan=/.test(location.hash)) return openShared();
     const to = route();
